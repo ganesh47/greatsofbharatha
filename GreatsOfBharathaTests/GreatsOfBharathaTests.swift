@@ -365,6 +365,24 @@ final class GreatsOfBharathaTests: XCTestCase {
         XCTAssertFalse(model.parentSettings.narrationEnabled)
     }
 
+    @MainActor
+    func testStoppingPendingNarrationAndChangingCardsCancelPlayback() async {
+        let narrator = GBNarrator()
+        narrator.speak(id: "one", text: "First card")
+        XCTAssertEqual(narrator.activeCardID, "one")
+        narrator.togglePlayback()
+        XCTAssertTrue(narrator.isPaused)
+        narrator.setCurrent(id: "two", text: "Second card")
+        XCTAssertNil(narrator.activeCardID)
+        XCTAssertFalse(narrator.isPaused)
+        narrator.repeatLast()
+        XCTAssertEqual(narrator.activeCardID, "two")
+        narrator.stop()
+        await Task.yield()
+        XCTAssertNil(narrator.activeCardID)
+        XCTAssertNil(narrator.statusMessage)
+    }
+
     func testNarratorUsesLocalPlaybackSpeechWithFallbackMessage() throws {
         let testFile = URL(fileURLWithPath: #filePath)
         let repoRoot = testFile

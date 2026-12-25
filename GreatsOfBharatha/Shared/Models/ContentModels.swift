@@ -44,6 +44,12 @@ struct AppContent: Equatable {
         activeHeroArc.chronicleEntries.map { LegacyChronicleAdapter.makeReward(from: $0) }
     }
 
+    func keepsakeCaption(for scene: StoryScene) -> String {
+        guard let event = activeHeroArc.timelineEvent(withID: scene.timelineMarker) else { return scene.title }
+        guard let year = event.yearLabel, !year.isEmpty else { return event.title }
+        return event.title + " · " + year
+    }
+
     var corePlaces: [Place] {
         places.filter { $0.isCoreReleasePlace }
     }

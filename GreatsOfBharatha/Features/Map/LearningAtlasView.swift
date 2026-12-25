@@ -16,6 +16,7 @@ struct LearningAtlasView: View {
     let selectablePlaceIDs: Set<String>?
     let selectionEnabled: Bool
     let identifierPrefix: String
+    let clearSelection: () -> Void
     let onSelect: (Place) -> Void
 
     @State private var region: LearningMapRegion
@@ -26,7 +27,7 @@ struct LearningAtlasView: View {
 
     init(places: [Place], presentation: LearningAtlasPresentation = .explore, foundPlaceID: String? = nil, initialPlace: Place? = nil, selectedPlaceID: String? = nil,
          selectablePlaceIDs: Set<String>? = nil, selectionEnabled: Bool = true,
-         identifierPrefix: String = "atlas-place-", onSelect: @escaping (Place) -> Void) {
+         identifierPrefix: String = "atlas-place-", clearSelection: @escaping () -> Void = {}, onSelect: @escaping (Place) -> Void) {
         self.places = places
         self.presentation = presentation
         self.foundPlaceID = foundPlaceID
@@ -35,9 +36,34 @@ struct LearningAtlasView: View {
         self.selectablePlaceIDs = selectablePlaceIDs
         self.selectionEnabled = selectionEnabled
         self.identifierPrefix = identifierPrefix
+        self.clearSelection = clearSelection
         self.onSelect = onSelect
-        _region = State(initialValue: presentation == .challenge ? .sahyadri : (initialPlace.map { LearningAtlasContent.region(for: $0) } ?? .sahyadri))
-        _closeUp = State(initialValue: presentation == .explore && ["place-torna", "place-rajgad"].contains(initialPlace?.id ?? ""))
+        let restored = places.first { $0.id == (foundPlaceID ?? selectedPlaceID) } ?? initialPlace
+        _region = State(initialValue: restored.map { LearningAtlasContent.region(for: $0) } ?? .sahyadri)
+        _closeUp = State(initialValue: Self.hasPair(places) && Self.neighbours.contains(restored?.id ?? ""))
+    }
+
+    private static let neighbours: Set<String> = ["place-torna", "place-rajgad"]
+
+    private static func hasPair(_ places: [Place]) -> Bool {
+        neighbours.isSubset(of: Set(places.map(\.id)))
+    }
+
+    private var hasPair: Bool { Self.hasPair(places) }
+    private var regions: [LearningMapRegion] {
+        LearningMapRegion.allCases.filter { candidate in
+            places.contains { LearningAtlasContent.region(for: $0) == candidate }
+        }
+    }
+
+    private func changeRegion(_ newRegion: LearningMapRegion, zoomed: Bool = false) {
+        if presentation == .explore, let selectedPlaceID,
+           let selected = places.first(where: { $0.id == selectedPlaceID }),
+           LearningAtlasContent.region(for: selected) != newRegion || (zoomed && !Self.neighbours.contains(selectedPlaceID)) {
+            clearSelection()
+        }
+        region = newRegion
+        closeUp = zoomed
     }
 
     private var regionPlaces: [Place] {
@@ -47,7 +73,7 @@ struct LearningAtlasView: View {
     private var visiblePlaces: [Place] {
         regionPlaces.filter { place in
             guard closeUp else { return true }
-            return ["place-torna", "place-rajgad"].contains(place.id) || !LearningAtlasContent.hasValidCoordinate(for: place)
+            return Self.neighbours.contains(place.id) || !LearningAtlasContent.hasValidCoordinate(for: place)
         }
     }
 
@@ -59,7 +85,7 @@ struct LearningAtlasView: View {
         guard presentation != .challenge || foundPlaceID == nil else { return }
         if presentation == .challenge {
             region = LearningAtlasContent.region(for: place)
-            closeUp = ["place-torna", "place-rajgad"].contains(place.id)
+            closeUp = hasPair && Self.neighbours.contains(place.id)
         }
         onSelect(place)
     }
@@ -94,12 +120,14 @@ struct LearningAtlasView: View {
                 Spacer()
                 indiaLocator.accessibilityLabel(region == .sahyadri ? "Sahyadri region in western India" : "Agra region in northern India")
             }
-            ViewThatFits(in: .horizontal) {
-                HStack { regionControls }
-                VStack(alignment: .leading) { regionControls }
+            if regions.count > 1 {
+                ViewThatFits(in: .horizontal) {
+                    HStack { regionControls }
+                    VStack(alignment: .leading) { regionControls }
+                }
             }
-            if region == .sahyadri {
-                Button(closeUp ? "Whole region" : "Torna & Rajgad close-up") { closeUp.toggle() }
+            if region == .sahyadri && hasPair {
+                Button(closeUp ? "Whole region" : "Torna & Rajgad close-up") { changeRegion(.sahyadri, zoomed: !closeUp) }
                     .font(.subheadline)
                     .buttonStyle(.bordered)
                     .frame(minHeight: controlHeight)
@@ -119,7 +147,7 @@ struct LearningAtlasView: View {
                     }
                     ForEach(Array(visiblePlaces.enumerated()), id: \.element.id) { index, place in
                         if LearningAtlasContent.hasValidCoordinate(for: place), let latitude = place.latitude, let longitude = place.longitude {
-                            if !closeUp && ["place-torna", "place-rajgad"].contains(place.id) {
+                            if hasPair && !closeUp && Self.neighbours.contains(place.id) {
                                 mapMarker(place, number: index + 1)
                                     .position(projector.point(latitude: latitude, longitude: longitude))
                                     .accessibilityHidden(true)
@@ -164,7 +192,7 @@ struct LearningAtlasView: View {
                 Text("A map position is not available for every place. You can still choose its card below.")
                     .font(.caption).foregroundStyle(GBColor.Content.secondary)
             }
-            if region == .sahyadri && !closeUp {
+            if region == .sahyadri && hasPair && !closeUp {
                 Text("Torna and Rajgad are close neighbours. Open their close-up to see both clearly.")
                     .font(.subheadline)
             }
@@ -174,21 +202,37 @@ struct LearningAtlasView: View {
                 ForEach(Array(answerPlaces.enumerated()), id: \.element.id) { index, place in
                     Button { select(place) } label: {
                         if presentation == .challenge {
-                            GBSelectionCard(title: place.name, subtitle: relationship(for: place),
-                                symbol: Self.emblem(for: place), state: selectionState(for: place), emphasis: .place)
+                            if stackedAnswers {
+                                compactAnswer(place)
+                            } else {
+                                GBSelectionCard(title: place.name, subtitle: relationship(for: place),
+                                    symbol: Self.emblem(for: place), state: selectionState(for: place), emphasis: .place)
+                            }
                         } else {
                         HStack(spacing: 12) {
-                            Text("\(index + 1)").font(.headline.bold()).frame(width: 30)
-                            placePicture(place).frame(width: 46, height: 40)
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                Text("\(index + 1)").font(.headline.bold()).frame(minWidth: 24)
+                                if !stackedAnswers { placePicture(place).frame(width: 46, height: 40) }
+                            }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(place.name).gbHeadline()
                                 Text(LearningAtlasContent.relationship(for: place)).font(.caption)
                             }
-                            Spacer()
-                            if selectedPlaceID == place.id { Image(systemName: "checkmark.circle.fill") }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            Image(systemName: selectedPlaceID == place.id ? "checkmark.circle.fill" : "circle")
+                                .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, minHeight: choiceHeight, alignment: .leading)
                         .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        #if os(iOS)
+                        .foregroundStyle(GBColor.Place.primary)
+                        .background(GBColor.Place.bg, in: RoundedRectangle(cornerRadius: GBRadius.card))
+                        .overlay(RoundedRectangle(cornerRadius: GBRadius.card)
+                            .stroke(selectedPlaceID == place.id ? GBColor.Place.primary : GBColor.Border.default, lineWidth: selectedPlaceID == place.id ? 3 : 1))
+                        #endif
                         }
                     }
                     .atlasAnswerStyle(presentation: presentation)
@@ -225,10 +269,41 @@ struct LearningAtlasView: View {
         }
     }
 
+    private var stackedAnswers: Bool {
+        #if os(tvOS)
+        false
+        #else
+        horizontalSizeClass == .compact || dynamicTypeSize >= .xxLarge
+        #endif
+    }
+
+    private func compactAnswer(_ place: Place) -> some View {
+        let state = selectionState(for: place)
+        return HStack(spacing: GBSpacing.xSmall) {
+            Image(systemName: Self.emblem(for: place)).font(.title2).frame(width: 34)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(place.name).gbHeadline()
+                if let detail = relationship(for: place) { Text(detail).font(.body) }
+                if state != .ready { Label(state.label, systemImage: state.symbol).font(.subheadline.bold()) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: state == .ready ? "circle" : "checkmark.circle.fill").accessibilityHidden(true)
+        }
+        .foregroundStyle(GBColor.Place.primary)
+        .padding(.horizontal, GBSpacing.small)
+        .padding(.vertical, GBSpacing.xxSmall)
+        .frame(maxWidth: .infinity, minHeight: GBTouch.button)
+        .background(GBColor.Background.surface, in: RoundedRectangle(cornerRadius: GBRadius.card))
+        .overlay(RoundedRectangle(cornerRadius: GBRadius.card)
+            .stroke(state == .ready ? GBColor.Border.default : GBColor.Place.primary, lineWidth: state == .ready ? 1 : 3))
+    }
+
     // Keep all answer identities in the accessibility tree, even below the map.
     // A lazy grid can remove off-screen choices and break remote focus traversal.
     private var answerLayout: AnyLayout {
-        if presentation == .challenge && !dynamicTypeSize.isAccessibilitySize {
+        if presentation == .challenge && !stackedAnswers {
             return AnyLayout(HStackLayout(alignment: .top, spacing: GBSpacing.small))
         }
         return AnyLayout(VStackLayout(spacing: GBSpacing.small))
@@ -257,8 +332,8 @@ struct LearningAtlasView: View {
     }
 
     @ViewBuilder private var regionControls: some View {
-        ForEach(LearningMapRegion.allCases, id: \.self) { candidate in
-            Button(candidate.title) { region = candidate; closeUp = false }
+        ForEach(regions, id: \.self) { candidate in
+            Button(candidate.title) { changeRegion(candidate) }
                 .font(.subheadline)
                 .buttonStyle(.bordered)
                 .tint(region == candidate && !closeUp ? GBColor.Place.primary : GBColor.Content.secondary)
@@ -277,7 +352,7 @@ struct LearningAtlasView: View {
         let projector = LearningMapProjector(bounds: bounds, size: CGSize(width: 1000, height: mapHeight), padding: 38)
         let points: [(id: String, point: CGPoint)] = visiblePlaces.compactMap { place in
             guard canSelect(place), LearningAtlasContent.hasValidCoordinate(for: place),
-                  closeUp || !["place-torna", "place-rajgad"].contains(place.id),
+                  closeUp || !hasPair || !Self.neighbours.contains(place.id),
                   let latitude = place.latitude, let longitude = place.longitude else { return nil }
             return (place.id, projector.point(latitude: latitude, longitude: longitude))
         }
@@ -301,7 +376,11 @@ struct LearningAtlasView: View {
         if let next = candidates.min(by: { $0.score == $1.score ? $0.id < $1.id : $0.score < $1.score }) {
             focusedAtlasID = next.id
         } else if direction == .up {
-            focusedAtlasID = region == .sahyadri ? "atlas-control-close-up" : "atlas-control-agra"
+            if region == .sahyadri && hasPair {
+                focusedAtlasID = "atlas-control-close-up"
+            } else if regions.count > 1 {
+                focusedAtlasID = "atlas-control-" + region.rawValue
+            }
         } else if direction == .down, let first = answerPlaces.first(where: { canSelect($0) }) {
             focusedAtlasID = "atlas-card-" + first.id
         }
@@ -316,7 +395,7 @@ struct LearningAtlasView: View {
     }
 
     private func canSelect(_ place: Place) -> Bool {
-        selectionEnabled && (selectablePlaceIDs?.contains(place.id) ?? true)
+        selectionEnabled && foundPlaceID == nil && (selectablePlaceIDs?.contains(place.id) ?? true)
     }
 
     private func contains(_ coordinate: Coordinate) -> Bool {
@@ -331,7 +410,7 @@ struct LearningAtlasView: View {
             Text("\(number)").font(.system(size: mapLabelSize, weight: .heavy))
                 .foregroundStyle(.white).frame(width: markerDiameter, height: markerDiameter)
                 .background(foundPlaceID == place.id ? GBColor.Accent.success : selectedPlaceID == place.id ? Color.orange : Color(red: 0.16, green: 0.32, blue: 0.21), in: Circle())
-            if closeUp || !["place-torna", "place-rajgad"].contains(place.id) {
+            if closeUp || !hasPair || !Self.neighbours.contains(place.id) {
                 let offset = fortLabelOffset(place)
                 AtlasLeaderLine(offset: offset).stroke(Color.black.opacity(0.45), lineWidth: 1)
                     .frame(width: 1, height: 1)
@@ -413,7 +492,10 @@ struct LearningAtlasView: View {
         }
         return CGSize(width: offset.width * multiplier, height: offset.height * multiplier)
     }
+}
 
+// Noninteractive layers share the projection used by the selectable pins.
+extension LearningAtlasView {
     private func scaleBar(projector: LearningMapProjector) -> some View {
         let kilometres: Double = closeUp ? 5 : region == .agra ? 10 : 25
         return VStack(alignment: .leading, spacing: 3) {
@@ -535,7 +617,11 @@ private extension View {
         if presentation == .challenge {
             buttonStyle(.gbSelection(.place))
         } else {
+            #if os(iOS)
+            buttonStyle(.plain)
+            #else
             buttonStyle(.bordered)
+            #endif
         }
     }
 }

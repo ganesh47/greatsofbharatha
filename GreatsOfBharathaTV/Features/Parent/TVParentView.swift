@@ -31,6 +31,7 @@ struct TVParentView: View {
                             Text("What your family practised").font(.system(size: 36, weight: .bold))
                             ForEach(appModel.content.scenes) { scene in
                                 let record = appModel.lessonStore.masteryRecord(for: scene.id)
+                                let summary = ChapterLearningSummary(record: record, unlocked: appModel.lessonStore.isSceneUnlocked(scene))
                                 let recall = record?.evidenceLog.last {
                                     ($0.type == .recallSuccess || $0.type == .reviewSuccess) && $0.support != .selfReported
                                 }
@@ -38,8 +39,8 @@ struct TVParentView: View {
                                     Image(systemName: recall == nil ? "book" : "checkmark.circle").foregroundStyle(TVTheme.gold)
                                     VStack(alignment: .leading, spacing: 8) {
                                         Text(scene.title).font(.system(size: 28, weight: .semibold))
-                                        Text(ChapterLearningSummary(record: record).activityText).font(.system(size: 24))
-                                        Text(ChapterLearningSummary(record: record).nextStep).font(.system(size: 24))
+                                        Text(summary.activityText).font(.system(size: 24))
+                                        Text(summary.nextStep).font(.system(size: 24))
                                     }
                                 }
                             }

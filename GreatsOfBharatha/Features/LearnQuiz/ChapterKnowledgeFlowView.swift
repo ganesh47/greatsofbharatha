@@ -51,7 +51,7 @@ struct ChapterKnowledgeChapterLinks: View {
     var body: some View {
         if ChapterKnowledgeCatalog.definition(sceneID: sceneID) != nil {
             VStack(alignment: .leading, spacing: GBSpacing.small) {
-                Text("More to discover").gbHeadline()
+                Text("More to discover (optional)").gbHeadline()
                 Text("Explore the chapter’s facts and words, then try four little questions.").gbBody()
                 NavigationLink {
                     ChapterKnowledgeFlowView(sceneID: sceneID, sessionID: sessionID, entry: .teaching)

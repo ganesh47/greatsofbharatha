@@ -22,48 +22,53 @@ struct PlacesHubView: View {
 
     var body: some View {
         GBLayoutContextReader { context in
-            ScrollView {
-                VStack(alignment: .leading, spacing: context.sectionSpacing) {
-                    Text("Find the places in our story").gbHeadline()
-                    LearningAtlasView(places: places, selectedPlaceID: selectedAtlasPlace?.id) { place in
-                        selectedAtlasPlace = place
-                    }
-                    if let selectedAtlasPlace {
-                        atlasSelectionCard(for: selectedAtlasPlace)
-                    }
-                    heroCard
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: context.sectionSpacing) {
+                        Text("Find the places in our story").gbHeadline()
+                        LearningAtlasView(places: places, selectedPlaceID: selectedAtlasPlace?.id,
+                            clearSelection: { selectedAtlasPlace = nil },
+                            onSelect: { selectedAtlasPlace = $0 })
+                        if let selectedAtlasPlace {
+                            atlasSelectionCard(for: selectedAtlasPlace).id("atlas-detail")
+                        }
+                        heroCard
 
-                    VStack(alignment: .leading, spacing: context.cardSpacing) {
-                        GBSectionHeader(
-                            eyebrow: "Place Trail",
-                            title: "Choose a place to explore",
-                            subtitle: "Pick a ready place and discover its story clue."
-                        )
+                        VStack(alignment: .leading, spacing: context.cardSpacing) {
+                            GBSectionHeader(
+                                eyebrow: "Place Trail",
+                                title: "Choose a place to explore",
+                                subtitle: "Pick a ready place and discover its story clue."
+                            )
 
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: context.isTelevision ? 400 : 260), spacing: context.cardSpacing)], spacing: context.cardSpacing) {
-                        ForEach(Array(places.enumerated()), id: \.element.id) { index, place in
-                            let progress = appModel.lessonStore.progress(for: place)
-                            Group {
-                                if progress == .locked {
-                                    PlaceTrailCard(place: place, index: index, progress: progress)
-                                } else {
-                                    NavigationLink {
-                                        PlaceDetailView(place: place, progress: progress)
-                                    } label: {
-                                        PlaceTrailCard(place: place, index: index, progress: progress)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: context.isTelevision ? 400 : 260), spacing: context.cardSpacing)], spacing: context.cardSpacing) {
+                                ForEach(Array(places.enumerated()), id: \.element.id) { index, place in
+                                    let progress = appModel.lessonStore.progress(for: place)
+                                    Group {
+                                        if progress == .locked {
+                                            PlaceTrailCard(place: place, index: index, progress: progress)
+                                        } else {
+                                            NavigationLink {
+                                                PlaceDetailView(place: place, progress: progress)
+                                            } label: {
+                                                PlaceTrailCard(place: place, index: index, progress: progress)
+                                            }
+                                            .buttonStyle(.gbSelection)
+                                        }
                                     }
-                                    .buttonStyle(.gbSelection)
                                 }
                             }
                         }
-                        }
                     }
+                    .frame(maxWidth: context.maxContentWidth, alignment: .leading)
+                    .padding(context.containerPadding)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: context.maxContentWidth, alignment: .leading)
-                .padding(context.containerPadding)
-                .frame(maxWidth: .infinity)
+                .background(GBColor.Background.app)
+                .onChange(of: selectedAtlasPlace?.id) { _, selection in
+                    if selection != nil { reader.scrollTo("atlas-detail", anchor: .bottom) }
+                }
             }
-            .background(GBColor.Background.app)
         }
 #if os(tvOS)
         .navigationTitle("")
@@ -86,7 +91,8 @@ struct PlacesHubView: View {
                 Text(place.name).gbTitle()
                 Text(LearningAtlasContent.relationship(for: place)).gbBody()
                 if appModel.lessonStore.progress(for: place) == .locked {
-                    Text("Finish this place's story to unlock its activity.")
+                    let chapter = appModel.content.scenes.first { $0.mapAnchors.contains(place.id) }
+                    Text(chapter.map { "This activity opens when chapter \($0.number) is ready." } ?? "Finish this place’s story to unlock its activity.")
                         .gbBody()
                         .accessibilityIdentifier("atlas-locked-place")
                 } else {
@@ -161,7 +167,7 @@ private struct PlaceTrailCard: View {
 
     var body: some View {
         GBSelectionCard(title: place.name,
-            subtitle: progress == .locked ? "Discover this place after its story" : place.memoryHook,
+            subtitle: progress == .locked ? "Opens with its story chapter" : place.memoryHook,
             symbol: place.id == "place-agra" ? "building.2.fill" : GBIcon.fort,
             state: progress == .locked ? .locked : (progress == .reviewed || progress == .masteredLightly ? .discovered : .ready),
             emphasis: .place)
@@ -365,7 +371,8 @@ private struct PlaceMapExplorerSheet: View {
                 VStack(alignment: .leading, spacing: GBSpacing.medium) {
                     Text("Compare the places in our story").gbTitle()
                     LearningAtlasView(places: nearbyPlaces, initialPlace: place,
-                        selectedPlaceID: selectedPlace?.id) { selectedPlace = $0 }
+                        selectedPlaceID: selectedPlace?.id, clearSelection: { selectedPlace = nil },
+                        onSelect: { selectedPlace = $0 })
                     if let selectedPlace {
                         GBSurface(style: .elevated) {
                             VStack(alignment: .leading, spacing: GBSpacing.small) {
