@@ -76,8 +76,8 @@ enum GBColor {
         )
 
         // Story gradient endpoints (saffron → amber)
-        static let storyStart = Color(red: 0.851, green: 0.310, blue: 0.047)  // #D94F0C
-        static let storyEnd   = Color(red: 0.961, green: 0.651, blue: 0.137)  // #F5A623
+        static let storyStart = Color(red: 0.62, green: 0.20, blue: 0.025)
+        static let storyEnd   = Color(red: 0.71, green: 0.29, blue: 0.025)
 
         // Place gradient endpoints (sahyadri → sky)
         static let placeStart = Color(red: 0.122, green: 0.361, blue: 0.227)  // #1F5C3A
@@ -85,7 +85,7 @@ enum GBColor {
 
         // Chronicle gradient endpoints (royal → gold)
         static let chronicleStart = Color(red: 0.239, green: 0.141, blue: 0.459) // #3D2475
-        static let chronicleEnd   = Color(red: 0.722, green: 0.490, blue: 0.047) // #B87D0C
+        static let chronicleEnd   = Color(red: 0.52, green: 0.32, blue: 0.025)
 
         // Backwards-compat aliases (v1 names)
         static let heroWarmStart = storyStart
@@ -114,7 +114,7 @@ enum GBColor {
     // ── Story: Saffron family ─────────────────────────────────
     enum Story {
         static let primary = GBColor.adaptive(
-            light: .init(0.851, 0.310, 0.047, 1), // #D94F0C
+            light: .init(0.53, 0.16, 0.025, 1),
             dark: .init(0.992, 0.722, 0.490, 1)   // #FDB87D
         )
         static let mid = GBColor.adaptive(

@@ -5,6 +5,32 @@ import Foundation
 import UIKit
 #endif
 
+/// System voice discovery can wait on a speech service. Keep it off the UI thread and
+/// serialize requests so repeated taps cannot launch unbounded parallel lookups.
+private actor SpeechPreparation {
+    static let shared = SpeechPreparation()
+
+    func prepare(_ text: String) throws -> sending AVSpeechUtterance {
+        try Task.checkCancellation()
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = AVSpeechUtteranceMinimumSpeechRate
+            + (AVSpeechUtteranceDefaultSpeechRate - AVSpeechUtteranceMinimumSpeechRate) * 0.70
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-IN")
+            ?? AVSpeechSynthesisVoice(language: "en-US")
+        try Task.checkCancellation()
+        try prepareAudioSessionForSpeech()
+        return utterance
+    }
+
+    private func prepareAudioSessionForSpeech() throws {
+#if os(iOS) || os(tvOS)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try session.setActive(true)
+#endif
+    }
+}
+
 /// Shared read-aloud controller. Visible lesson text is always the fallback for unavailable audio.
 @MainActor
 final class GBNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
@@ -15,6 +41,8 @@ final class GBNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     @Published private(set) var statusMessage: String?
     @Published private(set) var isPaused = false
     private var lastRequest: (id: String, text: String)?
+    private var preparation: Task<Void, Never>?
+    private var preparationTimeout: Task<Void, Never>?
     private var activeUtteranceID: ObjectIdentifier?
     private var notificationSubscriptions: Set<AnyCancellable> = []
 
@@ -87,8 +115,14 @@ final class GBNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
 
     /// The Siri Remote Play/Pause button pauses the active utterance, or replays the last request.
     func togglePlayback() {
-        if isPaused {
-            if synthesizer.continueSpeaking() { isPaused = false }
+        if preparation != nil {
+            if isPaused { repeatLast() } else { isPaused = true }
+        } else if isPaused {
+            if activeUtteranceID == nil {
+                repeatLast()
+            } else if synthesizer.continueSpeaking() {
+                isPaused = false
+            }
         } else if synthesizer.isSpeaking {
             if synthesizer.pauseSpeaking(at: .word) { isPaused = true }
         } else {
@@ -112,23 +146,33 @@ final class GBNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             return
         }
 #endif
-        do {
-            try prepareAudioSessionForSpeech()
-            statusMessage = nil
-        } catch {
-            statusMessage = "Narration is unavailable. Check volume and try again."
-            return
-        }
-
-        let utterance = AVSpeechUtterance(string: trimmedText)
-        utterance.rate = AVSpeechUtteranceMinimumSpeechRate
-            + (AVSpeechUtteranceDefaultSpeechRate - AVSpeechUtteranceMinimumSpeechRate) * 0.70
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-IN")
-            ?? AVSpeechSynthesisVoice(language: "en-US")
-        activeUtteranceID = ObjectIdentifier(utterance)
         activeCardID = id
         Self.speakingNarrator = self
-        synthesizer.speak(utterance)
+        statusMessage = nil
+        preparationTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            guard let self, !Task.isCancelled, preparation != nil else { return }
+            stop()
+            statusMessage = "Narration is unavailable. You can keep reading or try again."
+        }
+        preparation = Task { [weak self] in
+            let utterance: AVSpeechUtterance
+            do {
+                utterance = try await SpeechPreparation.shared.prepare(trimmedText)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                stop()
+                statusMessage = "Narration is unavailable. Check volume and try again."
+                return
+            }
+            guard let self, !Task.isCancelled else { return }
+            preparationTimeout?.cancel()
+            preparationTimeout = nil
+            preparation = nil
+            guard !isPaused else { return }
+            activeUtteranceID = ObjectIdentifier(utterance)
+            synthesizer.speak(utterance)
+        }
     }
 
     func repeatLast() {
@@ -137,18 +181,14 @@ final class GBNarrator: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     }
 
     func stop() {
+        preparation?.cancel()
+        preparation = nil
+        preparationTimeout?.cancel()
+        preparationTimeout = nil
+        if activeUtteranceID != nil { synthesizer.stopSpeaking(at: .immediate) }
         activeUtteranceID = nil
-        synthesizer.stopSpeaking(at: .immediate)
         activeCardID = nil
         isPaused = false
         if Self.speakingNarrator === self { Self.speakingNarrator = nil }
-    }
-
-    private func prepareAudioSessionForSpeech() throws {
-#if os(iOS) || os(tvOS)
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try session.setActive(true)
-#endif
     }
 }

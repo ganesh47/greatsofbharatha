@@ -21,6 +21,34 @@ final class StateReliabilityTests: XCTestCase {
         super.tearDown()
     }
 
+    func testCollectedReplayRenewsOnlyTheLessonAndKeepsOtherActivities() {
+        var point = LessonResumePoint(sceneID: sceneID, phase: .recall, revealedHintLevel: 2, recallCompleted: true,
+                                      completedMatchPairIDs: ["pair"], selectedMatchTileID: "tile", matchMismatchCount: 1,
+                                      discoveredDetailIDs: ["hill"], selectedAtlasDiscoveryID: "gate",
+                                      solvedPlaceIDs: ["place-shivneri"], helpedPlaceIDs: ["place-shivneri"])
+        XCTAssertEqual(point.forStoryEntry(), point, "Restore an uncollected answer without another assessment")
+        point.phase = .reward
+        let replay = point.forStoryEntry()
+        XCTAssertEqual(replay.phase, .story)
+        XCTAssertNotEqual(replay.sessionID, point.sessionID)
+        XCTAssertNotEqual(replay.recallEventID, point.recallEventID)
+        XCTAssertFalse(replay.recallCompleted)
+        XCTAssertEqual(replay.revealedHintLevel, 0)
+        XCTAssertTrue(replay.helpedPlaceIDs.isEmpty && replay.solvedPlaceIDs.isEmpty)
+        XCTAssertEqual(replay.matchEventID, point.matchEventID)
+        XCTAssertEqual(replay.completedMatchPairIDs, point.completedMatchPairIDs)
+        XCTAssertEqual(replay.selectedMatchTileID, point.selectedMatchTileID)
+        XCTAssertEqual(replay.discoveredDetailIDs, point.discoveredDetailIDs)
+        XCTAssertEqual(replay.selectedAtlasDiscoveryID, point.selectedAtlasDiscoveryID)
+    }
+
+    func testParentSummaryRespectsChapterAccess() {
+        let locked = ChapterLearningSummary(record: nil, unlocked: false)
+        XCTAssertEqual(locked.activityText, "Coming up")
+        XCTAssertTrue(locked.nextStep.contains("previous chapter"))
+        XCTAssertEqual(ChapterLearningSummary(record: nil, unlocked: true).activityText, "Ready to explore")
+    }
+
     func testNormalAppRecreationPreservesProgressSettingsScheduleAndResume() throws {
         let model = AppModel(defaults: defaults)
         let session = UUID()

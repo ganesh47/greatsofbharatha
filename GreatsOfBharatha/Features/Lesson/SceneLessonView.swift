@@ -1,18 +1,35 @@
 import SwiftUI
 
 struct SceneLessonView: View {
-    @EnvironmentObject private var appModel: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let scene: StoryScene
     var initialKnowledgeEntry: ChapterKnowledgeEntryMode?
+    @State private var nextChapter: StoryScene?
+
+    // Advancing replaces the lesson in this destination. Done always leaves the journey.
+    var body: some View {
+        let current = nextChapter ?? scene
+        ChapterLesson(scene: current, initialKnowledgeEntry: nextChapter == nil ? initialKnowledgeEntry : nil) {
+            nextChapter = $0
+        }
+        .id(current.id)
+    }
+}
+
+private struct ChapterLesson: View {
+    @EnvironmentObject private var appModel: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let scene: StoryScene
+    let initialKnowledgeEntry: ChapterKnowledgeEntryMode?
+    let onNext: (StoryScene) -> Void
     @State private var currentPlaceIndex = 0
     @State private var point: LessonResumePoint?
     @State private var selectedChoiceID: String?
     @State private var feedback: String?
     @State private var correct = false
     @State private var usedHelp = false
-    @State private var completed = false
+    @AccessibilityFocusState private var readingFeedback: Bool
     @State private var shuffledChoices: [AuthoredLessonChoice] = []
     @State private var completionEventID = UUID()
 
@@ -34,27 +51,42 @@ struct SceneLessonView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        ScrollView {
-            VStack(alignment: .leading, spacing: GBSpacing.medium) {
-                Text(phaseTitle).font(.headline).accessibilityIdentifier("scene-phase-progress").id("scene-top")
-                switch phase {
-                case .story: story
-                case .place: placeStep
-                case .recall: recall
-                case .reward: reward
+            ScrollView {
+                VStack(alignment: .leading, spacing: GBSpacing.medium) {
+                    Text(phaseTitle).font(.headline).accessibilityIdentifier("scene-phase-progress").id("scene-top")
+                    switch phase {
+                    case .story: story
+                    case .place: placeStep
+                    case .recall: recall
+                    case .reward: reward
+                    }
                 }
+                .padding(GBSpacing.medium)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
             }
-            .padding(GBSpacing.medium)
-            .frame(maxWidth: 700)
-            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("scene-lesson-scroll")
+            .background(GBColor.Background.app)
+            .onChange(of: phase) { _, _ in proxy.scrollTo("scene-top", anchor: .top) }
+            .onChange(of: currentPlaceIndex) { _, _ in proxy.scrollTo("scene-top", anchor: .top) }
+            .onChange(of: point?.selectedPlaceChoiceIDs) { previous, current in
+                guard phase == .place, let previous, let current, current.count >= previous.count else { return }
+                proxy.scrollTo("fort-check", anchor: .bottom)
+            }
+            .onChange(of: point?.solvedPlaceIDs) { previous, current in
+                guard phase == .place, let previous, let current, current.count > previous.count else { return }
+                proxy.scrollTo("fort-success", anchor: .center)
+            }
+            .onChange(of: feedback) { _, message in
+                guard message != nil, phase == .recall else { return }
+                proxy.scrollTo("recall-result", anchor: .center)
+                readingFeedback = true
+            }
         }
-        .accessibilityIdentifier("scene-lesson-scroll")
-        .background(GBColor.Background.app)
-        .onChange(of: phase) { _, _ in proxy.scrollTo("scene-top", anchor: .top) }
-        }
-        .navigationTitle(scene.title)
+        .navigationTitle("Chapter \(scene.number)")
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(width == .compact ? .hidden : .automatic, for: .tabBar)
 #endif
         .onAppear(perform: restore)
     }
@@ -76,6 +108,9 @@ struct SceneLessonView: View {
             Text(plan.teachingText).gbStory().accessibilityIdentifier("lesson-key-fact")
             GBGlossaryTray(terms: GBGlossaryTerm.matching(scene.childSafeSummary + " " + plan.teachingText))
             LearningNarrationControls(id: scene.id + "-story", text: scene.childSafeSummary + " " + plan.teachingText)
+            Button("Move to place clues") { advance(.place) }
+                .buttonStyle(.gbPrimary(.story))
+                .accessibilityIdentifier("story-continue-after-reading")
             if let sessionID = point?.sessionID {
                 ChapterKnowledgeChapterLinks(sceneID: scene.id, sessionID: sessionID, initialEntry: initialKnowledgeEntry)
             }
@@ -88,7 +123,6 @@ struct SceneLessonView: View {
 
     private var placeStep: some View {
         VStack(alignment: .leading, spacing: GBSpacing.medium) {
-            Text("Find the places in our story").gbTitle()
             if places.indices.contains(currentPlaceIndex) {
                 let place = places[currentPlaceIndex]
                 Text("Place \(currentPlaceIndex + 1) of \(places.count)").gbBody()
@@ -128,18 +162,14 @@ struct SceneLessonView: View {
         VStack(alignment: .leading, spacing: GBSpacing.medium) {
             Text(challenge?.prompt ?? scene.recallPrompt.question).gbTitle()
             LearningNarrationControls(id: scene.id + "-question", text: challenge?.prompt ?? scene.recallPrompt.question)
-            ForEach(shuffledChoices) { choice in
-                Button { guard !correct else { return }; selectedChoiceID = choice.id; feedback = nil } label: {
-                    HStack {
-                        Text(choice.title).gbHeadline()
-                        Spacer()
-                        Image(systemName: selectedChoiceID == choice.id ? "checkmark.circle.fill" : "circle")
-                    }.frame(minHeight: GBTouch.button)
-                }
-                .buttonStyle(.bordered)
-                .disabled(correct)
-                .accessibilityIdentifier("recall-choice-" + choice.id)
-                .accessibilityValue(selectedChoiceID == choice.id ? "Selected" : "Not selected")
+            if correct, let answer = plan.correctChoice {
+                Label(answer.title, systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(GBColor.Place.primary)
+                    .accessibilityLabel("Correct answer, " + answer.title)
+                    .accessibilityIdentifier("recall-confirmed-answer")
+            } else {
+                recallChoices
             }
             if !correct {
                 Button("Check my choice", action: check)
@@ -154,6 +184,8 @@ struct SceneLessonView: View {
             }
             if let feedback {
                 Text(feedback).gbStory().accessibilityIdentifier("recall-feedback")
+                    .id("recall-result")
+                    .accessibilityFocused($readingFeedback)
                 LearningNarrationControls(id: scene.id + "-feedback", text: feedback)
             }
             if correct {
@@ -164,10 +196,25 @@ struct SceneLessonView: View {
         }
     }
 
+    private var recallChoices: some View {
+        ForEach(shuffledChoices) { choice in
+            Button { selectedChoiceID = choice.id; feedback = nil } label: {
+                HStack {
+                    Text(choice.title).gbHeadline()
+                    Spacer()
+                    Image(systemName: selectedChoiceID == choice.id ? "checkmark.circle.fill" : "circle")
+                }.frame(minHeight: GBTouch.button)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("recall-choice-" + choice.id)
+            .accessibilityValue(selectedChoiceID == choice.id ? "Selected" : "Not selected")
+        }
+    }
+
     private var reward: some View {
         VStack(alignment: .leading, spacing: GBSpacing.medium) {
             if let item = appModel.content.rewards.first(where: { $0.id == scene.rewardID }) {
-                GBRewardReveal(title: item.title, subtitle: scene.timelineMarker, iconName: "book.closed.fill",
+                GBRewardReveal(title: item.title, subtitle: appModel.content.keepsakeCaption(for: scene), iconName: "book.closed.fill",
                     quote: item.meaning, mastery: .understood, onDismiss: nil)
                 LearningNarrationControls(id: scene.id + "-reward", text: "Your keepsake: " + item.title + ". " + item.meaning)
                 NavigationLink {
@@ -176,21 +223,23 @@ struct SceneLessonView: View {
                 .buttonStyle(.gbPrimary(.chronicle)).accessibilityIdentifier("reward-album-button")
             }
             Button("All done") {
-                completed = true
-                appModel.lessonStore.clearResumePoint(for: scene.id)
+                finishSession()
                 dismiss()
             }.buttonStyle(.bordered).accessibilityIdentifier("reward-done-button")
             if let nextScene {
-                NavigationLink {
-                    SceneLessonView(scene: nextScene)
-                } label: { Text("Next adventure: \(nextScene.title)") }
+                Button("Next adventure: \(nextScene.title)") {
+                    finishSession()
+                    onNext(nextScene)
+                }
                 .buttonStyle(.gbPrimary(.story))
                 .accessibilityIdentifier("reward-next-button")
-                .simultaneousGesture(TapGesture().onEnded {
-                    appModel.lessonStore.clearResumePoint(for: scene.id)
-                })
             }
         }
+    }
+
+    private func finishSession() {
+        guard appModel.lessonStore.resumePoint(for: scene.id)?.sessionID == point?.sessionID else { return }
+        appModel.lessonStore.clearResumePoint(for: scene.id)
     }
 
     private func check() {
@@ -218,7 +267,7 @@ struct SceneLessonView: View {
 
     private func restore() {
         guard point == nil else { return }
-        point = appModel.lessonStore.resumePoint(for: scene.id) ?? LessonResumePoint(sceneID: scene.id)
+        point = appModel.lessonStore.resumePoint(for: scene.id)?.forStoryEntry() ?? LessonResumePoint(sceneID: scene.id)
         completionEventID = point?.recallEventID ?? UUID()
         usedHelp = (point?.revealedHintLevel ?? 0) > 0
         currentPlaceIndex = places.firstIndex(where: { point?.solvedPlaceIDs.contains($0.id) != true }) ?? max(places.count - 1, 0)
@@ -229,7 +278,9 @@ struct SceneLessonView: View {
         } == true
         correct = point?.recallCompleted == true || durableSuccess
         if correct && point?.recallCompleted != true { mutatePoint { $0.recallCompleted = true } }
-        if phase == .reward && !correct { mutatePoint { $0.phase = .story } }
+        if correct && phase == .recall {
+            feedback = challenge?.feedback.success ?? scene.recallPrompt.supportText
+        }
         appModel.lessonStore.recordLearningOutcome(subjectID: scene.id, activity: .storyExposure,
             wasSuccessful: true, mastery: .witnessed, detail: "Story opened", sessionID: point?.sessionID)
         if let point { appModel.lessonStore.saveResumePoint(point) }

@@ -114,6 +114,12 @@ final class AtlasRemoteUITests: XCTestCase {
         screenshot.name = "TV picture pin selected"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+        let selection = app.staticTexts["tv-map-selection-title"]
+        XCTAssertTrue(selection.waitForExistence(timeout: 5))
+        select("atlas-region-agra")
+        XCTAssertTrue(app.buttons["map-pin-place-agra"].waitForExistence(timeout: 5))
+        XCTAssertFalse(selection.exists)
+        capture("TV Agra after changing regions")
     }
 
     func testRemoteFocusDoesNotAnswerAndSelectionWorks() {

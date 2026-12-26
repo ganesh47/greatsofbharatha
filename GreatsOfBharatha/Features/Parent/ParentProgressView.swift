@@ -25,10 +25,10 @@ struct ParentProgressView: View {
                         .accessibilityIdentifier("parent-calm-toggle")
                     Text("Uses quiet transitions and card changes. Device Reduce Motion also takes priority.").font(.caption)
                 }
-                Text("A conversation to try").gbTitle()
                 Text("Chapter activities").gbTitle()
                 ForEach(appModel.content.scenes) { scene in
-                    let summary = ChapterLearningSummary(record: appModel.lessonStore.masteryRecord(for: scene.id))
+                    let summary = ChapterLearningSummary(record: appModel.lessonStore.masteryRecord(for: scene.id),
+                                                         unlocked: appModel.lessonStore.isSceneUnlocked(scene))
                     VStack(alignment: .leading, spacing: GBSpacing.small) {
                         Text(scene.title).gbHeadline()
                         Text(summary.activityText).gbBody()
@@ -38,6 +38,7 @@ struct ParentProgressView: View {
                     .background(GBColor.Background.surface, in: RoundedRectangle(cornerRadius: GBRadius.card))
                     .accessibilityIdentifier("parent-chapter-" + scene.id)
                 }
+                Text("A conversation to try").gbTitle()
                 Text("Which fort did you discover? What helps you remember why it matters?").gbStory()
                 Text("Revisit ideas").gbTitle()
                 ForEach(appModel.lessonStore.dueReviews(), id: \.subjectID) { schedule in

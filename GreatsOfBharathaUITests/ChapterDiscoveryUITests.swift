@@ -205,6 +205,10 @@ final class ChapterDiscoveryUITests: XCTestCase {
         }
         capture("discovery-all-six-checked-journey")
         tap("reward-done-button")
+        XCTAssertTrue(app.buttons["home-primary-lesson"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["home-chapter-progress"].label, "6 of 6 chapters completed")
+        XCTAssertFalse(app.buttons["reward-done-button"].exists)
+        capture("discovery-six-chapters-returned-home")
     }
 
     func testLargeTextLandscapeDiscoveryResumesAndCanBeSkipped() {

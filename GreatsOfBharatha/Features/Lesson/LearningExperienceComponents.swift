@@ -206,10 +206,12 @@ struct OfflineFortChallenge: View {
                     .disabled(selectedPlaceID == nil)
                     .focused($focusedControl, equals: "check")
                     .accessibilityIdentifier("fort-check-button")
+                    .id("fort-check")
             }
             if solved {
                 Text("Found it! \(target.name). \(target.primaryEvent)")
                     .gbBody().accessibilityIdentifier("fort-found-" + target.id)
+                    .id("fort-success")
             } else if let feedback {
                 Text(feedback).gbBody().accessibilityIdentifier("fort-feedback")
             }

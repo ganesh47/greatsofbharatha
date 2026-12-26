@@ -15,14 +15,18 @@ struct TVFortBoardView: View {
                     TVFireflyGuide(message: "Choose a fort to hear its story. In the chapters, you’ll find places from clues!")
                     HStack(alignment: .top, spacing: 44) {
                         LearningAtlasView(places: appModel.content.places, selectedPlaceID: selectedPlaceID,
-                            identifierPrefix: "tv-map-") { place in
+                            identifierPrefix: "tv-map-", clearSelection: {
+                                selectedPlaceID = nil
+                                narrator.stop()
+                            }, onSelect: { place in
                                 selectedPlaceID = place.id
                                 narrator.stop()
-                            }
+                            })
                             .frame(maxWidth: .infinity)
                         VStack(alignment: .leading, spacing: 24) {
                             if let place = selectedPlace {
                                 Text(place.name).font(.system(size: 40, weight: .bold, design: .serif))
+                                    .accessibilityIdentifier("tv-map-selection-title")
                                 Text(place.primaryEvent).font(.system(size: 30)).fixedSize(horizontal: false, vertical: true)
                                 Text(place.whyItMatters).font(.system(size: 28)).fixedSize(horizontal: false, vertical: true)
                                 TVNarrationControls(id: "map-" + place.id, text: place.name + ". " + place.primaryEvent + ". " + place.whyItMatters)
