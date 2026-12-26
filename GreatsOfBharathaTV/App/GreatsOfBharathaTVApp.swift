@@ -4,7 +4,6 @@ import SwiftUI
 struct GreatsOfBharathaTVApp: App {
     @StateObject private var appModel: AppModel
     @StateObject private var narrator = GBNarrator()
-    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let defaults = AppLaunchConfiguration.defaults()
@@ -32,22 +31,33 @@ struct GreatsOfBharathaTVApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            Group {
-                if let sceneID = TVKnowledgeCompatibilityFixture.sceneID {
-                    NavigationStack { TVLessonView(sceneID: sceneID) }
-                } else if let entry = ChapterKnowledgeDebugEntry.current() {
-                    NavigationStack {
-                        TVLessonView(sceneID: entry.sceneID, initialKnowledgeEntry: entry.mode)
-                    }
-                } else { TVHomeView() }
-            }
-                .environmentObject(appModel)
-                .environmentObject(narrator)
-                .preferredColorScheme(.dark)
-                .onChange(of: scenePhase) { _, phase in if phase != .active { narrator.stop() } }
-                .onChange(of: appModel.parentSettings.narrationEnabled) { _, enabled in if !enabled { narrator.stop() } }
+        // SwiftUI may evaluate the lazy scene on its display-link thread.
+        // Match the iOS entry point and keep actor-bound reads in the root view.
+        let root = TVAppEntryContent(appModel: appModel, narrator: narrator)
+        return WindowGroup { @Sendable in root }
+    }
+}
+
+private struct TVAppEntryContent: View {
+    @ObservedObject var appModel: AppModel
+    let narrator: GBNarrator
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Group {
+            if let sceneID = TVKnowledgeCompatibilityFixture.sceneID {
+                NavigationStack { TVLessonView(sceneID: sceneID) }
+            } else if let entry = ChapterKnowledgeDebugEntry.current() {
+                NavigationStack {
+                    TVLessonView(sceneID: entry.sceneID, initialKnowledgeEntry: entry.mode)
+                }
+            } else { TVHomeView() }
         }
+        .environmentObject(appModel)
+        .environmentObject(narrator)
+        .preferredColorScheme(.dark)
+        .onChange(of: scenePhase) { _, phase in if phase != .active { narrator.stop() } }
+        .onChange(of: appModel.parentSettings.narrationEnabled) { _, enabled in if !enabled { narrator.stop() } }
     }
 }
 

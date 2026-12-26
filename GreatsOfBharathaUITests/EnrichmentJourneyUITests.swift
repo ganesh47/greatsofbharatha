@@ -162,6 +162,12 @@ final class EnrichmentJourneyUITests: XCTestCase {
         tap("timeline-hint")
         capture("timeline-large-text-help")
         tap("Story")
+        let review = app.buttons["home-review-cards"].firstMatch
+        reveal(review, in: app.scrollViews["home-story-scroll"].firstMatch)
+        let chapters = app.staticTexts["home-chapter-progress"].firstMatch
+        XCTAssertTrue(chapters.exists)
+        XCTAssertLessThan(review.frame.maxY, chapters.frame.minY, "Review should precede the chapter list at accessibility sizes")
+        capture("review-large-text-shortcuts")
         tap("home-review-cards", scroll: "home-story-scroll")
         if app.buttons["review-practice"].waitForExistence(timeout: 3) { tap("review-practice", scroll: "review-journey-scroll") }
         tap("review-reveal", scroll: "review-journey-scroll")

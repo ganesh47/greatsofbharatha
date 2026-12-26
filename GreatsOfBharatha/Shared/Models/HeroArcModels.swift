@@ -366,6 +366,17 @@ struct LessonResumePoint: Codable, Equatable {
         case discoveredDetailIDs, selectedDiscoveryDetailID, solvedPlaceIDs, helpedPlaceIDs, tvCheckpoint, updatedAt
     }
 
+    /// Collecting is the boundary between continuing a successful answer and replaying the story.
+    /// Keep unrelated matching and discovery progress. A replay needs its own assessment receipts.
+    func forStoryEntry() -> LessonResumePoint {
+        guard phase == .reward else { return self }
+        return LessonResumePoint(sceneID: sceneID, completedMatchPairIDs: completedMatchPairIDs,
+            selectedMatchTileID: selectedMatchTileID, matchMismatchCount: matchMismatchCount,
+            matchEventID: matchEventID, discoveredDetailIDs: discoveredDetailIDs,
+            selectedDiscoveryDetailID: selectedDiscoveryDetailID, selectedAtlasDiscoveryID: selectedAtlasDiscoveryID,
+            tvCheckpoint: tvCheckpoint)
+    }
+
     // Optional checkpoint fields keep existing callers and older saved lessons compatible.
     // swiftlint:disable:next function_parameter_count
     init(sceneID: String, phase: LessonResumePhase = .story, sessionID: UUID = UUID(), storyCardIndex: Int = 0,

@@ -146,7 +146,11 @@ struct GBRewardReveal: View {
                         .tracking(0.5)
                     Text(subtitle)
                         .font(GBFont.display(size: 13, weight: .regular))
-                        .foregroundStyle(GBColor.Chronicle.goldLight)
+                        .foregroundStyle(GBColor.Content.inverse)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, GBSpacing.small)
+                        .accessibilityIdentifier("reward-timeline-caption")
                     GBMasteryBadge(level: mastery)
                         .padding(.top, GBSpacing.xxSmall)
                 }

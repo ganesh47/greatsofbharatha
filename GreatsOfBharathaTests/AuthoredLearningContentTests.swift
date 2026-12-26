@@ -2,6 +2,21 @@ import XCTest
 @testable import Greats_Of_Bharatha
 
 final class AuthoredLearningContentTests: XCTestCase {
+    func testKeepsakesUseAuthoredEventsAndPreserveDateQualifications() throws {
+        let content = SampleContent.shivajiVerticalSlice
+        for scene in content.scenes {
+            let event = try XCTUnwrap(content.activeHeroArc.timelineEvent(withID: scene.timelineMarker))
+            let caption = content.keepsakeCaption(for: scene)
+            XCTAssertFalse(caption.contains("timeline-"))
+            XCTAssertTrue(caption.hasPrefix(event.title))
+            if let year = event.yearLabel {
+                XCTAssertTrue(caption.contains(year))
+            } else {
+                XCTAssertEqual(caption, event.title)
+            }
+        }
+    }
+
     func testSixLessonsHaveDistinctChoicesAndOneCorrectIdentity() throws {
         let content = SampleContent.shivajiVerticalSlice
         XCTAssertEqual(content.scenes.count, 6)

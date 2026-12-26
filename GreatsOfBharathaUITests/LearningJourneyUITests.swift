@@ -325,4 +325,74 @@ final class LearningJourneyUITests: XCTestCase {
         tap("recall-check-button")
         XCTAssertTrue(app.buttons["recall-reward-button"].waitForExistence(timeout: 10))
     }
+
+    func testSuccessfulRecallResumesWithExplanationAndAlbumReplayOpensStory() {
+        launch()
+        let primary = app.buttons["home-primary-lesson"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 8))
+        XCTAssertTrue(primary.isHittable)
+        capture("a-home")
+        tap("home-primary-lesson")
+        capture("b-lesson")
+        tap("story-continue-after-reading")
+        XCTAssertFalse(app.buttons["atlas-region-agra"].exists, "Do not show an empty challenge region")
+        XCTAssertFalse(app.buttons["atlas-close-up"].exists)
+        XCTAssertTrue(app.buttons["map-pin-place-torna"].exists)
+        capture("c-clue")
+        tap("fort-choice-place-shivneri")
+        let choice = app.buttons["fort-choice-place-shivneri"]
+        XCTAssertEqual(choice.value as? String, "Chosen")
+        if app.frame.width <= 430 { XCTAssertGreaterThan(choice.frame.width, app.frame.width / 2) }
+        capture("d-choice")
+        tap("fort-check-button")
+        XCTAssertFalse(choice.isEnabled)
+        XCTAssertTrue(app.buttons["place-clues-got-it-button"].isEnabled)
+        capture("e-found")
+        tap("place-clues-got-it-button")
+        tap("recall-choice-scene-1-shivneri-shivneri")
+        tap("recall-check-button")
+        let feedback = app.staticTexts["recall-feedback"]
+        let answer = app.staticTexts["recall-confirmed-answer"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 5))
+        let explanation = feedback.label
+        XCTAssertTrue(explanation.contains("Shivneri"))
+        capture("f-success")
+        app.terminate()
+        app.launch()
+        tap("home-primary-lesson")
+        XCTAssertTrue(feedback.waitForExistence(timeout: 5))
+        XCTAssertEqual(feedback.label, explanation)
+        XCTAssertTrue(answer.label.contains("Shivneri"))
+        XCTAssertFalse(app.buttons["recall-check-button"].exists)
+        capture("g-resumed")
+        tap("recall-reward-button")
+        let subtitle = app.staticTexts["reward-timeline-caption"]
+        XCTAssertTrue(subtitle.waitForExistence(timeout: 5))
+        XCTAssertTrue(subtitle.label.contains("Born at Shivneri"))
+        XCTAssertTrue(subtitle.label.contains("1630"))
+        capture("h-reward")
+        tap("reward-album-button")
+        tap("album-place-reward-birth-fort-card")
+        capture("i-placed")
+        tap("Explore this story again")
+        XCTAssertTrue(app.buttons["story-continue-after-reading"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["scene-phase-progress"].label, "Step 1 of 4: Discover the story")
+        XCTAssertFalse(app.buttons["reward-album-button"].exists)
+        capture("j-replay")
+    }
+
+    func testSwitchingRegionsClearsUnrelatedPlaceAndNamesUnlockChapter() {
+        launch()
+        app.buttons["Map"].firstMatch.tap()
+        tap("map-pin-place-shivneri")
+        XCTAssertTrue(app.buttons["atlas-open-selected-place"].waitForExistence(timeout: 5))
+        capture("k-map")
+        tap("atlas-region-agra")
+        XCTAssertTrue(app.buttons["map-pin-place-agra"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["atlas-open-selected-place"].exists)
+        capture("l-region")
+        tap("atlas-place-place-agra")
+        XCTAssertTrue(app.staticTexts["atlas-locked-place"].label.contains("chapter 4"))
+        capture("m-locked")
+    }
 }
