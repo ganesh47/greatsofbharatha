@@ -17,7 +17,8 @@ jobs:
   analyze:
     name: Analyze Swift
     runs-on: macos-15
-    timeout-minutes: 60
+    # Allow for both traced builds and analysis within a single job.
+    timeout-minutes: 120
     permissions:
       actions: read
       contents: read
@@ -38,9 +39,34 @@ jobs:
         uses: github/codeql-action/init@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
         with:
           languages: swift
+          build-mode: manual
 
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+      # Trace both application targets in one Swift database. Autobuild selects only one.
+      - name: Build iOS for CodeQL
+        run: |
+          xcodebuild build \
+            -project GreatsOfBharatha.xcodeproj \
+            -scheme GreatsOfBharatha \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/codeql-iOS" \
+            -skipPackageUpdates -disableAutomaticPackageResolution \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=NO SWIFT_ENABLE_COMPILE_CACHE=NO \
+            SWIFT_USE_INTEGRATED_DRIVER=NO
+
+      - name: Build tvOS for CodeQL
+        run: |
+          xcodebuild build \
+            -project GreatsOfBharatha.xcodeproj \
+            -scheme GreatsOfBharathaTV \
+            -configuration Debug \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath "$RUNNER_TEMP/codeql-tvOS" \
+            -skipPackageUpdates -disableAutomaticPackageResolution \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=NO SWIFT_ENABLE_COMPILE_CACHE=NO \
+            SWIFT_USE_INTEGRATED_DRIVER=NO
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
